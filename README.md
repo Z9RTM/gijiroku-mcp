@@ -57,7 +57,7 @@ Rustサーバーは、`x86_64-apple-darwin`、`aarch64-apple-darwin`、`x86_64-u
 | `recording_status` | モデルの取得状況、処理の結果、直近の文字起こしを返します |
 | `wait_for_update` | 状態か文字起こしが変わるまで最大20秒待ちます |
 | `list_recordings` / `read_recording` | 保存済みの録音を一覧し、認識イベントを読みます |
-| `read_transcript` | 録音全体を、時刻と話者ラベル付きの平文で一度に返します |
+| `read_transcript` | 録音全体を、時刻、`[マイク]` か `[再生音]`、話者ラベル付きの平文で一度に返します |
 | `list_microphones` | `start_recording` で選べるマイクを返します |
 | `open_gijiroku` | 操作画面を開きます（録音は始まりません） |
 
@@ -98,7 +98,7 @@ Rustサーバーは、`x86_64-apple-darwin`、`aarch64-apple-darwin`、`x86_64-u
 録音はMCP接続とは独立したIDで参照できます。認識イベントは `recordings/<id>.jsonl` に逐次保存されるので、同じデータフォルダを使う別の接続からも読めます。
 
 1. `list_recordings({})` で録音を新しい順に取得します。各項目は `id`、`startedAtMs`（Unixミリ秒）、`bytes` です。録音中のものも含みます。
-2. 対象を選び、`read_recording({"id":"<ID>"})` で読みます。選択はサーバーに保存されないので、毎回IDを指定します。最新だからという理由だけで対象を決めず、必要ならユーザーに確認してください。
+2. 対象を選び、会話全体は `read_transcript({"id":"<ID>"})` で読みます。認識イベントの末尾は `read_recording({"id":"<ID>"})` です。選択はサーバーに保存されないので、毎回IDを指定します。最新だからという理由だけで対象を決めず、必要ならユーザーに確認してください。
 3. 録音中の追記は同じIDで読み直せます。別の接続の録音は `running=null`（稼働状況不明）です。
 
 `truncated=true` のときは、それより前のイベントは返していません。全文は返された `path` のファイルにあります。

@@ -26,7 +26,7 @@ ChatGPTデスクトップのローカルプラグイン対応環境でZIPを取�
 
 ツールはMCPBと共通です: `prepare_models`、`start_recording`、`stop_recording`、`recording_status`、`list_recordings`、`read_recording`、`read_transcript`、`list_microphones`、`wait_for_update`、`open_gijiroku`。MCP Apps未対応ホストでもテキストツールを利用できます。モデル準備後は `wait_for_update` を繰り返して `models.ready=true` と完了状態を確認します。待機のタイムアウトは処理完了ではありません。
 
-`list_recordings`で保存済み録音を一覧にし、`read_recording({"id":"<録音ID>"})`で対象を明示して読み取れます。UIとAIが別のMCP接続でも、保存先が同じなら録音中の追記を読めます。選択は保存しないため毎回同じIDを指定してください。UIにも録音IDを表示します。別接続の録音の`running`は`null`（不明）です。開始・停止・状態監視は呼び出した接続の処理を対象とします。
+`list_recordings`で保存済み録音を一覧にし、会話全体は`read_transcript({"id":"<録音ID>"})`で読みます。認識イベントの末尾は`read_recording({"id":"<録音ID>"})`です。UIとAIが別のMCP接続でも、保存先が同じなら録音中の追記を読めます。選択は保存しないため毎回同じIDを指定してください。UIにも録音IDを表示します。別接続の録音の`running`は`null`（不明）です。開始・停止・状態監視は呼び出した接続の処理を対象とします。
 
 ## データと制限
 

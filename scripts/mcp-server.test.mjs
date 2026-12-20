@@ -56,9 +56,14 @@ test('MCP negotiation, tools, validation and recording lifecycle', {timeout:1000
   const listed = (await c.rpc('tools/list')).result.tools;
   assert.equal(listed.length,10);
   const transcriptDescription = listed.find(tool => tool.name === 'read_transcript').description;
+  const listDescription = listed.find(tool => tool.name === 'list_recordings').description;
   assert.match(transcriptDescription, /\[マイク\]/);
   assert.match(transcriptDescription, /\[再生音\]/);
-  assert.match(transcriptDescription, /speaker labels/);
+  assert.match(transcriptDescription, /speaker label/);
+  assert.match(transcriptDescription, /話者A・話者B/);
+  assert.match(transcriptDescription, /startedAtMs/);
+  assert.match(listDescription, /read_transcript/);
+  assert.match(listDescription, /startedAtMs/);
   assert.match(initialized.instructions, /\[マイク\]/);
   assert.match(initialized.instructions, /\[再生音\]/);
   assert.equal(c.value(await c.call('recording_status')).operation,'idle');
