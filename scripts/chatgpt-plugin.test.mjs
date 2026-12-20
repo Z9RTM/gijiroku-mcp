@@ -30,8 +30,9 @@ test('ChatGPT ZIP is self-contained and launches the shared MCP without recordin
     ['licenses/gijiroku-mcp-LICENSE', 'LICENSE'],
   ];
   if (process.platform === 'darwin') packedFiles.push(['server/gijiroku-playback', 'target/release/gijiroku-playback']);
+  if (process.platform === 'win32') packedFiles.push(['server/gijiroku-playback.exe', 'target/release/gijiroku-playback.exe']);
   for (const [packed, source] of packedFiles) assert.deepEqual(await readFile(join(root, packed)), await readFile(source));
-  assert.equal((await readdir(join(root, 'server'))).length, process.platform === 'darwin' ? 4 : 3, 'only this OS\'s launcher');
+  assert.equal((await readdir(join(root, 'server'))).length, 4, 'only this OS\'s launcher');
   if (process.platform !== 'win32') for (const binary of ['gijiroku-mcp', 'speech', 'gijiroku-playback']) assert.ok((await stat(join(root, 'server', binary))).mode & 0o111);
   assert.ok((await readdir(join(root, 'licenses'))).includes('speech.cpp-LICENSE'));
   const rust = await readFile(join(root, 'licenses/Rust-THIRD_PARTY_NOTICES.txt'), 'utf8');

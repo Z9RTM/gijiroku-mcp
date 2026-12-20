@@ -53,7 +53,7 @@ Rustサーバーは、`x86_64-apple-darwin`、`aarch64-apple-darwin`、`x86_64-u
 | ツール | 内容 |
 | --- | --- |
 | `prepare_models` | 必要なモデルを取得します。その後は `wait_for_update` で完了まで追跡します |
-| `start_recording` / `stop_recording` | 録音を開始・停止します。macOSで再生音ヘルパーがあるときは、マイクと再生音を別々に文字起こしします。`playback: false` はマイクだけです。`stop_recording` はモデル準備も止めます |
+| `start_recording` / `stop_recording` | 録音を開始・停止します。再生音ヘルパーがあるときは、マイクと再生音を別々に文字起こしします。`playback: false` はマイクだけです。`stop_recording` はモデル準備も止めます |
 | `recording_status` | モデルの取得状況、処理の結果、直近の文字起こしを返します |
 | `wait_for_update` | 状態か文字起こしが変わるまで最大20秒待ちます |
 | `list_recordings` / `read_recording` | 保存済みの録音を一覧し、認識イベントを読みます |
@@ -109,7 +109,7 @@ Rustサーバーは、`x86_64-apple-darwin`、`aarch64-apple-darwin`、`x86_64-u
 
 ### 再生音
 
-macOSで `gijiroku-playback` がサーバーと同じディレクトリにあるとき、`start_recording` はマイクに加えて、このMacが再生している音を別の系統として文字起こしします。スピーカーの音量が0でも取り込めます。`playback: false` を渡すと、これまでどおりマイクだけを録音します。ヘルパーがないビルドではマイクだけが既定で、`playback: true` はエラーになります。再生音の取り込みは入力デバイスを公開しません。初回はホストアプリにシステムオーディオ録音の許可を求めます。音声そのものは保存しません。録音中に再生音の取り込みが止まっても、マイクの文字起こしは続きます。そのときは `recording_status` の `playbackFailed` が true になります。
+`gijiroku-playback` がサーバーと同じディレクトリにあるとき、`start_recording` はマイクに加えて、この端末が再生している音を別の系統として文字起こしします。スピーカーの音量が0でも取り込めます。`playback: false` を渡すと、これまでどおりマイクだけを録音します。ヘルパーがないビルドではマイクだけが既定で、`playback: true` はエラーになります。再生音の取り込みは入力デバイスを公開しません。macOSでは初回にホストアプリへシステムオーディオ録音の許可を求めます。WindowsではWASAPIのループバックで取り込みます。音声そのものは保存しません。録音中に再生音の取り込みが止まっても、マイクの文字起こしは続きます。そのときは `recording_status` の `playbackFailed` が true になります。スピーカーが聞こえるときは、マイクも相手側の声を拾い、同じ文が二度出ることがあります。
 
 ## 操作画面
 
@@ -144,7 +144,7 @@ FASTDIARは1フレームに1話者しか付けないため、重なった発話�
 
 モデルは初回の `prepare_models` で各配布元から取得します。リポジトリやバンドルには含まれず、各モデルの配布元のライセンスに従います。
 
-認識イベントは録音ごとのJSONLに、直近のエンジンログは `speech.log` と `speech.playback.log` に保存します。音声そのものは保存しません。スピーカーの音量が0でも、このMacが再生している音は取り込めます。履歴は自動では削除も暗号化もされません。モデルを削除するツールはありません。AIや画面が文字起こしを読むと、その内容はホストアプリに渡ります。ログにも認識内容が含まれることがあります。
+認識イベントは録音ごとのJSONLに、直近のエンジンログは `speech.log` と `speech.playback.log` に保存します。音声そのものは保存しません。スピーカーの音量が0でも、この端末が再生している音は取り込めます。履歴は自動では削除も暗号化もされません。モデルを削除するツールはありません。AIや画面が文字起こしを読むと、その内容はホストアプリに渡ります。ログにも認識内容が含まれることがあります。
 
 - 停止は強制終了なので、未確定文は確定しません。
 - 接続終了、SIGTERM、SIGINTで子プロセスを止めます。サーバー自体がSIGKILLされたときやOSのクラッシュ時に止まる保証はありません。
@@ -177,7 +177,7 @@ FASTDIARは1フレームに1話者しか付けないため、重なった発話�
 
    実行ファイル `speech`（Windowsでは `speech.exe`）ができます。バックエンドの詳細はspeech.cppの `docs/install.md` にあります。
 
-3. このリポジトリでRustサーバーをビルドします。`target/release/gijiroku-mcp`（Windowsでは `gijiroku-mcp.exe`）ができます。macOSで再生音も取るときは、同じディレクトリにヘルパーを置きます。
+3. このリポジトリでRustサーバーをビルドします。`target/release/gijiroku-mcp`（Windowsでは `gijiroku-mcp.exe`）ができます。再生音も取るときは、同じディレクトリにヘルパーを置きます。
 
    ```sh
    pnpm install
@@ -185,10 +185,16 @@ FASTDIARは1フレームに1話者しか付けないため、重なった発話�
    cargo build --locked --release
    ```
 
-   macOSで再生音も取るときは、続けてヘルパーをビルドします。
+   再生音も取るときは、続けてヘルパーをビルドします。macOSでは次を実行します。
 
    ```sh
    swiftc -O helper/gijiroku-playback.swift -o target/release/gijiroku-playback
+   ```
+
+   Windowsでは次を実行します。`target/release/gijiroku-playback.exe` ができます。
+
+   ```sh
+   cargo build --locked --release --features windows-playback --bin gijiroku-playback
    ```
 
 4. MCPクライアントの設定にサーバーを登録します。引数は順に、speech.cppの実行ファイル、録音とログの保存先、モデルの保存先です。
@@ -223,6 +229,7 @@ pnpm run chatgpt:test
 | --- | --- |
 | `src/main.rs` | MCPサーバー（Rust） |
 | `helper/gijiroku-playback.swift` | macOSの再生音を16 kHzモノラルPCMにして標準出力へ流すヘルパー。入力デバイスは公開しません |
+| `helper/gijiroku-playback.rs` | Windowsの再生音をWASAPIループバックで16 kHzモノラルPCMにして標準出力へ流すヘルパー。入力デバイスは公開しません |
 | `ui/` | MCP Appsの画面。ビルド時に1つのHTMLにまとめ、Rustバイナリに埋め込みます |
 | `manifest.json` | MCPBのマニフェスト（[仕様](https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md)） |
 | `chatgpt-plugin/` | ChatGPTプラグインの設定と起動スクリプト |
