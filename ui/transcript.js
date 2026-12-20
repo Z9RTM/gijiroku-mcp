@@ -3,11 +3,12 @@ export function reduceTranscript(state, event) {
   if (!id) return state;
   if (event.type === 'conversation.item.input_audio_transcription.delta') {
     if (state.final.some(x => x.id === id)) return state;
-    return {...state, pending: {...state.pending, [id]: (state.pending[id] || '') + (event.delta || '')}};
+    const prefix = !state.pending[id] && event.source_label ? `[${event.source_label}] ` : '';
+    return {...state, pending: {...state.pending, [id]: (state.pending[id] || prefix) + (event.delta || '')}};
   }
   if (event.type === 'conversation.item.input_audio_transcription.completed') {
     const pending = {...state.pending}; delete pending[id];
-    return {pending, final: [...state.final.filter(x => x.id !== id), {id, text: event.transcript || '', ...(Array.isArray(event.speakers) ? {speakers: event.speakers} : {})}]};
+    return {pending, final: [...state.final.filter(x => x.id !== id), {id, text: event.transcript || '', ...(event.source_label ? {source: event.source_label} : {}), ...(Array.isArray(event.speakers) ? {speakers: event.speakers} : {})}]};
   }
   return state;
 }
@@ -34,7 +35,7 @@ export function utteranceText(item) {
   const longest = Math.max(...totals.values());
   // ponytail: a fixed cutoff also hides a real backchannel of 400 ms or less; the raw intervals stay in item.speakers.
   const speakers = [...totals].filter(([, ms]) => ms > MIN_LABEL_MS || ms === longest).map(([speaker]) => speaker);
-  return (speakers.length ? `[${speakers.map(x => `話者${x}`).join('・')}] ` : '') + item.text;
+  return (item.source ? `[${item.source}] ` : '') + (speakers.length ? `[${speakers.map(x => `話者${x}`).join('・')}] ` : '') + item.text;
 }
 export function transcriptText(state, includePending = true) {
   const text = state.final.map(utteranceText).join('\n');

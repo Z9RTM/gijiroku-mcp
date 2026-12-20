@@ -61,7 +61,7 @@ function render(next) {
   $('model-size').textContent = Number.isFinite(state.models?.totalBytes) ? `${(state.models.downloadedBytes / 1048576).toFixed(1)} / ${(state.models.totalBytes / 1048576).toFixed(1)} MB` : '';
   if (Number.isFinite(percent)) $('progress').value = percent;
   else $('progress').removeAttribute('value');
-  $('notice').textContent = state.operation === 'preparing' ? 'ダウンロード・検証の完了を待っています。完了後に「録音を開始」を押してください。' : elsewhere() ? '別のチャットで録音中です。終了するまで、ここからは録音を開始できません。' : state.phase === 'awaiting_audio_events' ? '認識エンジンを起動しました。マイクの許可が表示されたら確認して、話してください。' : state.operation === 'recording' ? '文字起こしを自動更新しています。' : '録音やモデル準備は、ボタンを押すと開始します。';
+  $('notice').textContent = state.operation === 'preparing' ? 'ダウンロード・検証の完了を待っています。完了後に「録音を開始」を押してください。' : elsewhere() ? '別のチャットで録音中です。終了するまで、ここからは録音を開始できません。' : state.phase === 'awaiting_audio_events' ? '認識エンジンを起動しました。マイクとシステムオーディオ録音の許可が表示されたら確認してください。' : state.operation === 'recording' ? '文字起こしを自動更新しています。' : '録音やモデル準備は、ボタンを押すと開始します。';
   $('logs').textContent = ownResult() || (state.operation !== 'idle' && !elsewhere()) ? [state.log, state.operationOutput].filter(Boolean).join('\n') : '';
   $('recording-id').textContent = ownRecording ? `録音ID: ${ownRecording}` : '';
   const failure = ownResult() && ['failed','timed_out'].includes(state.lastOperation?.outcome);
@@ -88,9 +88,9 @@ async function readTranscript() {
     const panel = $('text');
     const follow = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 40;
     $('final').textContent = transcript.final.map(utteranceText).join('\n');
+    $('scope').hidden = !data.truncated;
     const pending = Object.values(transcript.pending).join('\n');
     $('pending').textContent = pending ? `認識途中・未確定\n${pending}` : '';
-    $('scope').hidden = new TextEncoder().encode(data.events).length < 65536;
     if (follow) panel.scrollTop = panel.scrollHeight;
   } catch (error) { if (!disposed) showError(error); }
   finally { reading = false; }

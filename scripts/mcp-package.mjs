@@ -8,11 +8,13 @@ export function buildMcpRuntime() {
   execFileSync(process.execPath, ['scripts/prepare-backend.mjs'], {stdio:'inherit'});
   execFileSync(process.execPath, ['scripts/build-mcp-app.mjs'], {stdio:'inherit'});
   execFileSync('cargo', ['build', '--locked', '--release'], {stdio:'inherit'});
+  execFileSync('swiftc', ['-O', 'helper/gijiroku-playback.swift', '-o', 'target/release/gijiroku-playback'], {stdio:'inherit'});
 }
 
 export async function copyMcpRuntime(stage) {
   await mkdir(join(stage, 'server'));
   await copyFile('target/release/gijiroku-mcp', join(stage, 'server/gijiroku-mcp'));
+  await copyFile('target/release/gijiroku-playback', join(stage, 'server/gijiroku-playback'));
   await copyFile('binaries/speech-aarch64-apple-darwin', join(stage, 'server/speech'));
   await cp('licenses', join(stage, 'licenses'), {recursive:true});
   await copyFile('ui/dist/THIRD_PARTY_NOTICES.txt', join(stage, 'licenses/MCP-App-THIRD_PARTY_NOTICES.txt'));
