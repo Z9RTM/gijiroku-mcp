@@ -1,0 +1,66 @@
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "result": {
+    "content": [
+      {
+        "text": "{\"dataDirectory\":\"/tmp/gijiroku-verify-prove-open-78953/data\",\"elapsedSeconds\":null,\"lastExit\":null,\"lastOperation\":null,\"log\":\"\",\"modelDirectory\":\"/tmp/gijiroku-verify-prove-open-78953/models\",\"models\":{\"diarization\":{\"downloadedBytes\":0,\"ready\":false,\"totalBytes\":106179488},\"downloadedBytes\":0,\"fastdiar\":{\"downloadedBytes\":0,\"ready\":false,\"totalBytes\":49651232},\"files\":[{\"downloadedBytes\":0,\"name\":\"haas-ja-v1.0\",\"ready\":false,\"totalBytes\":656381472},{\"downloadedBytes\":0,\"name\":\"silero-vad\",\"ready\":false,\"totalBytes\":1238624}],\"percent\":0.0,\"ready\":false,\"totalBytes\":657620096},\"nextAction\":\"Call prepare_models, then wait_for_update until models.ready=true before starting requested recording.\",\"operation\":\"idle\",\"operationId\":null,\"operationOutput\":\"\",\"phase\":\"models_missing\",\"recording\":null,\"remainingSeconds\":null,\"revision\":1,\"transcript\":{\"eventCount\":0,\"lastEventType\":null,\"latestFinalSpeakers\":null,\"latestFinalText\":\"\",\"provisionalText\":\"\",\"scope\":\"last 64 KiB of latest recording; provisional text may be incomplete\"}}",
+        "type": "text"
+      }
+    ],
+    "structuredContent": {
+      "dataDirectory": "/tmp/gijiroku-verify-prove-open-78953/data",
+      "elapsedSeconds": null,
+      "lastExit": null,
+      "lastOperation": null,
+      "log": "",
+      "modelDirectory": "/tmp/gijiroku-verify-prove-open-78953/models",
+      "models": {
+        "diarization": {
+          "downloadedBytes": 0,
+          "ready": false,
+          "totalBytes": 106179488
+        },
+        "downloadedBytes": 0,
+        "fastdiar": {
+          "downloadedBytes": 0,
+          "ready": false,
+          "totalBytes": 49651232
+        },
+        "files": [
+          {
+            "downloadedBytes": 0,
+            "name": "haas-ja-v1.0",
+            "ready": false,
+            "totalBytes": 656381472
+          },
+          {
+            "downloadedBytes": 0,
+            "name": "silero-vad",
+            "ready": false,
+            "totalBytes": 1238624
+          }
+        ],
+        "percent": 0,
+        "ready": false,
+        "totalBytes": 657620096
+      },
+      "nextAction": "Call prepare_models, then wait_for_update until models.ready=true before starting requested recording.",
+      "operation": "idle",
+      "operationId": null,
+      "operationOutput": "",
+      "phase": "models_missing",
+      "recording": null,
+      "remainingSeconds": null,
+      "revision": 1,
+      "transcript": {
+        "eventCount": 0,
+        "lastEventType": null,
+        "latestFinalSpeakers": null,
+        "latestFinalText": "",
+        "provisionalText": "",
+        "scope": "last 64 KiB of latest recording; provisional text may be incomplete"
+      }
+    }
+  }
+}

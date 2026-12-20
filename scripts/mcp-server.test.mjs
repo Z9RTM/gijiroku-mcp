@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, mkdir, writeFile, appendFile, rm} from 'node:fs/promises';
+import {mkdtemp, mkdir, writeFile, appendFile, rm, copyFile, chmod} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {tmpdir} from 'node:os';
@@ -12,6 +12,8 @@ const binary = resolve('target/debug/gijiroku-mcp');
 const delay = ms => new Promise(r => setTimeout(r, ms));
 async function client(t, sharedDir) {
   const dir = sharedDir ?? await mkdtemp(join(tmpdir(), 'gijiroku-mcp-test-'));
+  const server = join(dir, 'gijiroku-mcp');
+  if (!sharedDir) { await copyFile(binary, server); await chmod(server, 0o755); }
   const speech = join(dir, 'speech');
   const modelState = join(dir, 'models.json');
   const setModels = state => writeFile(modelState, JSON.stringify(state));
@@ -28,7 +30,7 @@ if(process.argv[2]==='models') {
   const setEngine = body => writeFile(speech, `#!${process.execPath}\n${catalogPrefix}${body}\n`, {mode:0o755});
   await setEngine(`if(process.argv[2]==='pull'){console.log('prepared');process.exit(0)}
 console.log(JSON.stringify({type:'conversation.item.input_audio_transcription.completed',item_id:'1',transcript:'日本語テスト',pid:process.pid})); console.error('fake microphone active'); setInterval(()=>{},1000);`);
-  const child = spawn(binary, [speech, join(dir, 'data'), join(dir, 'models')], {stdio:['pipe','pipe','pipe']});
+  const child = spawn(server, [speech, join(dir, 'data'), join(dir, 'models')], {stdio:['pipe','pipe','pipe']});
   let stderr = ''; child.stderr.on('data', b => stderr += b);
   const pending = new Map(); let id = 0;
   createInterface({input:child.stdout}).on('line', line => {
@@ -49,8 +51,21 @@ console.log(JSON.stringify({type:'conversation.item.input_audio_transcription.co
 
 test('MCP negotiation, tools, validation and recording lifecycle', {timeout:10000}, async t => {
   const c = await client(t);
-  assert.equal((await c.rpc('initialize',{protocolVersion:'2025-06-18'})).result.protocolVersion,'2025-06-18');
-  assert.equal((await c.rpc('tools/list')).result.tools.length,10);
+  const initialized = (await c.rpc('initialize',{protocolVersion:'2025-06-18'})).result;
+  assert.equal(initialized.protocolVersion,'2025-06-18');
+  const listed = (await c.rpc('tools/list')).result.tools;
+  assert.equal(listed.length,10);
+  const transcriptDescription = listed.find(tool => tool.name === 'read_transcript').description;
+  const listDescription = listed.find(tool => tool.name === 'list_recordings').description;
+  assert.match(transcriptDescription, /\[マイク\]/);
+  assert.match(transcriptDescription, /\[再生音\]/);
+  assert.match(transcriptDescription, /speaker label/);
+  assert.match(transcriptDescription, /話者A・話者B/);
+  assert.match(transcriptDescription, /startedAtMs/);
+  assert.match(listDescription, /read_transcript/);
+  assert.match(listDescription, /startedAtMs/);
+  assert.match(initialized.instructions, /\[マイク\]/);
+  assert.match(initialized.instructions, /\[再生音\]/);
   assert.equal(c.value(await c.call('recording_status')).operation,'idle');
   assert.equal((await c.call('read_recording')).isError,true);
   assert.equal((await c.call('start_recording',{path:'arbitrary'})).isError,true);
@@ -391,4 +406,198 @@ test('a microphone that vanished fails visibly and leaves the server idle', {tim
  for(let i=0;i<100;i++){ state=c.value(await c.call('recording_status')); if(state.operation==='idle') break; await delay(20); }
  assert.equal(state.lastOperation.outcome,'failed');
  assert.match(state.log,/no microphone is named USB/);
+});
+
+test('playback must be boolean, and playback true fails when the helper is absent', {timeout:10000}, async t => {
+ const c = await client(t);
+ assert.equal((await c.call('start_recording', {playback:'yes'})).isError, true);
+ assert.equal((await c.call('start_recording', {playback:1})).isError, true);
+ const missing = await c.call('start_recording', {playback:true});
+ assert.equal(missing.isError, true);
+ assert.match(missing.content[0].text, /再生音/);
+ assert.equal(c.value(await c.call('recording_status')).operation, 'idle');
+});
+
+test('playback false keeps a mic-only transcript without source labels', {timeout:10000}, async t => {
+ const c = await client(t);
+ const {id} = c.value(await c.call('start_recording', {playback:false}));
+ await c.recorded();
+ const text = (await c.call('read_transcript', {id})).content[0].text;
+ assert.match(text, /\[--:--:--\] 日本語テスト/);
+ assert.doesNotMatch(text, /\[マイク\]|\[再生音\]/);
+ const events = c.value(await c.call('read_recording', {id})).events;
+ assert.doesNotMatch(events, /source_label/);
+ await c.call('stop_recording');
+});
+
+test('merged journals keep colliding item ids and show source labels', {timeout:10000}, async t => {
+ const c = await client(t);
+ await mkdir(join(c.dir,'data','recordings'), {recursive:true});
+ const mic = [
+  {type:'input_audio_buffer.speech_started', item_id:'1', audio_start_ms:1000},
+  {type:'conversation.item.input_audio_transcription.completed', item_id:'1', transcript:'部屋'}
+ ].map(JSON.stringify).join('\n') + '\n';
+ const playback = [
+  {type:'input_audio_buffer.speech_started', item_id:'1', audio_start_ms:0},
+  {type:'conversation.item.input_audio_transcription.completed', item_id:'1', transcript:'相手'}
+ ].map(JSON.stringify).join('\n') + '\n';
+ await writeFile(join(c.dir,'data','recordings','1-1.jsonl'), mic);
+ await writeFile(join(c.dir,'data','recordings','1-1.playback.jsonl'), playback);
+ await writeFile(join(c.dir,'data','recordings','1-1.offsets.json'), JSON.stringify({playback:400}));
+ const listed = c.value(await c.call('list_recordings')).recordings;
+ assert.deepEqual(listed.map(r => r.id), ['1-1']);
+ const events = c.value(await c.call('read_recording', {id:'1-1'})).events;
+ assert.match(events, /"item_id":"mic:1"/);
+ assert.match(events, /"item_id":"playback:1"/);
+ assert.match(events, /"source_label":"マイク"/);
+ assert.match(events, /"source_label":"再生音"/);
+ const text = (await c.call('read_transcript', {id:'1-1'})).content[0].text;
+ assert.match(text, /確定発話 2件/);
+ assert.match(text, /\[00:00:00\] \[再生音\] 相手/);
+ assert.match(text, /\[00:00:01\] \[マイク\] 部屋/);
+});
+
+test('a helper beside the server starts both streams and stop reaps every child', {timeout:10000}, async t => {
+ const c = await client(t);
+ await writeFile(join(c.dir, 'gijiroku-playback'), `#!${process.execPath}
+process.stdin.resume();
+const chunk = Buffer.alloc(320);
+const timer = setInterval(() => process.stdout.write(chunk), 20);
+process.stdin.on('end', () => { clearInterval(timer); process.exit(0); });
+`, {mode:0o755});
+ await c.setEngine(`
+if(process.argv.includes('-')) {
+ console.error('reading 16-bit PCM at 16000 Hz from stdin');
+ process.stdin.resume();
+ console.log(JSON.stringify({type:'conversation.item.input_audio_transcription.completed',item_id:'1',transcript:'再生側',pid:process.pid}));
+ process.stdin.on('end', () => process.exit(0));
+} else {
+ console.error('listening to fake mic at 16000 Hz');
+ console.log(JSON.stringify({type:'conversation.item.input_audio_transcription.completed',item_id:'1',transcript:'マイク側',pid:process.pid}));
+ setInterval(()=>{},1000);
+}
+`);
+ const started = c.value(await c.call('start_recording'));
+ assert.equal(started.playback, true);
+ let events = '';
+ for (let i = 0; i < 100; i++) {
+  events = c.value(await c.call('read_recording', {id: started.id})).events;
+  if (events.includes('マイク側') && events.includes('再生側')) break;
+  await delay(20);
+ }
+ assert.match(events, /マイク側/);
+ assert.match(events, /再生側/);
+ assert.match(events, /"item_id":"mic:1"/);
+ assert.match(events, /"item_id":"playback:1"/);
+ const listed = c.value(await c.call('list_recordings')).recordings;
+ assert.deepEqual(listed.map(r => r.id), [started.id]);
+ const pids = [...events.matchAll(/"pid":(\d+)/g)].map(m => Number(m[1]));
+ assert.equal(pids.length, 2);
+ const stoppedAt = Date.now();
+ assert.equal(c.value(await c.call('stop_recording')).operation, 'idle');
+ assert.ok(Date.now() - stoppedAt < 1500, 'stop should close helper stdin instead of waiting out a kill timeout');
+ assert.equal(c.value(await c.call('stop_recording')).operation, 'idle');
+ for (const pid of pids) assert.throws(() => process.kill(pid, 0), {code:'ESRCH'});
+ const micOnly = c.value(await c.call('start_recording', {playback:false}));
+ assert.equal(micOnly.playback, false);
+ assert.doesNotMatch(c.value(await c.call('recording_status')).log, /再生音/);
+ await c.call('stop_recording');
+});
+
+test('a dead playback helper leaves the microphone recording and marks playback failed', {timeout:10000}, async t => {
+ const c = await client(t);
+ await writeFile(join(c.dir, 'gijiroku-playback'), `#!${process.execPath}
+process.stdin.resume();
+const timer = setInterval(() => process.stdout.write(Buffer.alloc(320)), 20);
+setTimeout(() => process.exit(2), 400);
+process.stdin.on('end', () => { clearInterval(timer); process.exit(0); });
+`, {mode:0o755});
+ await c.setEngine(`
+if(process.argv.includes('-')) {
+ console.error('reading 16-bit PCM at 16000 Hz from stdin');
+ process.stdin.resume();
+ process.stdin.on('end', () => process.exit(0));
+} else {
+ console.error('listening to fake mic at 16000 Hz');
+ let n = 0;
+ setInterval(() => { n++; console.log(JSON.stringify({type:'conversation.item.input_audio_transcription.completed',item_id:String(n),transcript:'マイク発話'+n})); }, 200);
+}
+`);
+ const started = c.value(await c.call('start_recording'));
+ assert.equal(started.playback, true);
+ let status;
+ for (let i = 0; i < 50; i++) {
+  status = c.value(await c.call('recording_status'));
+  if (status.playbackFailed) break;
+  await delay(50);
+ }
+ assert.equal(status.operation, 'recording');
+ assert.equal(status.playback, false);
+ assert.equal(status.playbackFailed, true);
+ assert.notEqual(status.lastOperation?.outcome, 'completed');
+ await delay(400);
+ const events = c.value(await c.call('read_recording', {id: started.id})).events;
+ assert.match(events, /マイク発話/);
+ await c.call('stop_recording');
+});
+
+test('stop keeps a playback utterance the engine finishes after input ends', {timeout:15000}, async t => {
+ const c = await client(t);
+ await writeFile(join(c.dir, 'gijiroku-playback'), `#!${process.execPath}
+process.stdin.resume();
+const timer = setInterval(() => process.stdout.write(Buffer.alloc(320)), 20);
+process.stdin.on('end', () => { clearInterval(timer); process.exit(0); });
+`, {mode:0o755});
+ await c.setEngine(`
+if(process.argv.includes('-')) {
+ console.error('reading 16-bit PCM at 16000 Hz from stdin');
+ process.stdin.resume();
+ console.log(JSON.stringify({type:'input_audio_buffer.speech_started',item_id:'1',audio_start_ms:0}));
+ console.log(JSON.stringify({type:'input_audio_buffer.committed',item_id:'1'}));
+ process.stdin.on('end', () => setTimeout(() => {
+  console.log(JSON.stringify({type:'conversation.item.input_audio_transcription.completed',item_id:'1',transcript:'相手の発話'}));
+  process.exit(0);
+ }, 2500));
+} else {
+ console.error('listening to fake mic at 16000 Hz');
+ console.log(JSON.stringify({type:'conversation.item.input_audio_transcription.completed',item_id:'1',transcript:'マイク発話'}));
+ setInterval(()=>{},1000);
+}
+`);
+ const {id} = c.value(await c.call('start_recording'));
+ await delay(400);
+ await c.call('stop_recording');
+ const text = (await c.call('read_transcript', {id})).content[0].text;
+ assert.match(text, /相手の発話/);
+ assert.match(text, /マイク発話/);
+});
+
+test('read_recording tails the merged dual journal', {timeout:10000}, async t => {
+ const c = await client(t);
+ await mkdir(join(c.dir,'data','recordings'), {recursive:true});
+ const early = [
+  {type:'input_audio_buffer.speech_started', item_id:'early', audio_start_ms:1000},
+  {type:'conversation.item.input_audio_transcription.completed', item_id:'early', transcript:'早いマイク発話'}
+ ].map(JSON.stringify).join('\n') + '\n';
+ const late = [
+  {type:'input_audio_buffer.speech_started', item_id:'late', audio_start_ms:90000},
+  {type:'conversation.item.input_audio_transcription.completed', item_id:'late', transcript:'遅いマイク発話'}
+ ].map(JSON.stringify).join('\n') + '\n';
+ const padStart = JSON.stringify({type:'input_audio_buffer.speech_started', item_id:'pad', audio_start_ms:50000}) + '\n';
+ const pad = JSON.stringify({type:'conversation.item.input_audio_transcription.delta', item_id:'pad', delta:'あ'.repeat(80)}) + '\n';
+ await writeFile(join(c.dir,'data','recordings','1-1.jsonl'), early + padStart + pad.repeat(220) + late);
+ await writeFile(join(c.dir,'data','recordings','1-1.playback.jsonl'), [
+  {type:'input_audio_buffer.speech_started', item_id:'p1', audio_start_ms:2000},
+  {type:'conversation.item.input_audio_transcription.completed', item_id:'p1', transcript:'再生側の発話'}
+ ].map(JSON.stringify).join('\n') + '\n');
+ await writeFile(join(c.dir,'data','recordings','1-1.offsets.json'), JSON.stringify({playback:0}));
+ const rec = c.value(await c.call('read_recording', {id:'1-1'}));
+ assert.equal(rec.truncated, true);
+ assert.equal(rec.events.includes('再生側の発話'), false);
+ assert.equal(rec.events.includes('早いマイク発話'), false);
+ assert.equal(rec.events.includes('遅いマイク発話'), true);
+ const text = (await c.call('read_transcript', {id:'1-1'})).content[0].text;
+ assert.match(text, /早いマイク発話/);
+ assert.match(text, /再生側の発話/);
+ assert.match(text, /遅いマイク発話/);
 });

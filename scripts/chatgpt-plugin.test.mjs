@@ -23,14 +23,16 @@ test('ChatGPT ZIP is self-contained and launches the shared MCP without recordin
   assert.equal(openai.requires_local_executor, true);
   assert.ok(openai.interface.shortDescription.length <= 30);
   assert.deepEqual((await readdir(root)).sort(), ['README.md', 'licenses', 'mcp.json', 'plugin.json', 'server']);
-  for (const [packed, source] of [
+  const packedFiles = [
     [`server/gijiroku-mcp${target.exe}`, `target/release/gijiroku-mcp${target.exe}`],
     [`server/speech${target.exe}`, speechBinary],
     ['licenses/MCP-App-THIRD_PARTY_NOTICES.txt', 'ui/dist/THIRD_PARTY_NOTICES.txt'],
     ['licenses/gijiroku-mcp-LICENSE', 'LICENSE'],
-  ]) assert.deepEqual(await readFile(join(root, packed)), await readFile(source));
-  assert.equal((await readdir(join(root, 'server'))).length, 3, 'only this OS\'s launcher');
-  if (process.platform !== 'win32') for (const binary of ['gijiroku-mcp', 'speech']) assert.ok((await stat(join(root, 'server', binary))).mode & 0o111);
+  ];
+  if (process.platform === 'darwin') packedFiles.push(['server/gijiroku-playback', 'target/release/gijiroku-playback']);
+  for (const [packed, source] of packedFiles) assert.deepEqual(await readFile(join(root, packed)), await readFile(source));
+  assert.equal((await readdir(join(root, 'server'))).length, process.platform === 'darwin' ? 4 : 3, 'only this OS\'s launcher');
+  if (process.platform !== 'win32') for (const binary of ['gijiroku-mcp', 'speech', 'gijiroku-playback']) assert.ok((await stat(join(root, 'server', binary))).mode & 0o111);
   assert.ok((await readdir(join(root, 'licenses'))).includes('speech.cpp-LICENSE'));
   const rust = await readFile(join(root, 'licenses/Rust-THIRD_PARTY_NOTICES.txt'), 'utf8');
   for (const crate of ['serde_json', 'libc', 'itoa', 'memchr', 'zmij']) assert.match(rust, new RegExp(`^${crate} \\d`, 'm'), `${crate} license bundled`);

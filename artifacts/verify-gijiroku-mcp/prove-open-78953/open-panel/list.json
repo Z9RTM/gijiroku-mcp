@@ -1,0 +1,15 @@
+{
+  "id": 8,
+  "jsonrpc": "2.0",
+  "result": {
+    "content": [
+      {
+        "text": "{\"recordings\":[]}",
+        "type": "text"
+      }
+    ],
+    "structuredContent": {
+      "recordings": []
+    }
+  }
+}
