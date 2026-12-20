@@ -18,12 +18,14 @@ export function buildMcpRuntime() {
   execFileSync(process.execPath, ['scripts/build-mcp-app.mjs'], {stdio:'inherit'});
   execFileSync('cargo', ['build', '--locked', '--release'], {stdio:'inherit'});
   if (process.platform === 'darwin') execFileSync('swiftc', ['-O', 'helper/gijiroku-playback.swift', '-o', 'target/release/gijiroku-playback'], {stdio:'inherit'});
+  if (process.platform === 'win32') execFileSync('cargo', ['build', '--locked', '--release', '--features', 'windows-playback', '--bin', 'gijiroku-playback'], {stdio:'inherit'});
 }
 
 export async function copyMcpRuntime(stage) {
   await mkdir(join(stage, 'server'));
   await copyFile(`target/release/gijiroku-mcp${target.exe}`, join(stage, `server/gijiroku-mcp${target.exe}`));
   if (process.platform === 'darwin') await copyFile('target/release/gijiroku-playback', join(stage, 'server/gijiroku-playback'));
+  if (process.platform === 'win32') await copyFile('target/release/gijiroku-playback.exe', join(stage, 'server/gijiroku-playback.exe'));
   await copyFile(speechBinary, join(stage, `server/speech${target.exe}`));
   await cp('licenses', join(stage, 'licenses'), {recursive:true});
   await copyFile('ui/dist/THIRD_PARTY_NOTICES.txt', join(stage, 'licenses/MCP-App-THIRD_PARTY_NOTICES.txt'));
