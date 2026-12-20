@@ -40,6 +40,7 @@ struct Job {
     id: String,
     output: PathBuf,
     started: Instant,
+    playback_failed: bool,
 }
 impl Job {
     fn operation(&self) -> &'static str {
@@ -80,34 +81,49 @@ impl Server {
         if expired {
             return self.stop_with_reason("timed_out");
         }
-        let exited = match self.job.as_mut().map(|job| &mut job.work) {
-            Some(Work::Preparing { child, .. }) => child.try_wait().map_err(|e| e.to_string())?,
+        match self.job.as_mut().map(|job| &mut job.work) {
+            Some(Work::Preparing { child, .. }) => {
+                if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+                    self.complete(
+                        status,
+                        if status.success() {
+                            "completed"
+                        } else {
+                            "failed"
+                        },
+                    );
+                }
+            }
             Some(Work::Recording { mic, playback }) => {
-                let mic_exit = mic.child.try_wait().map_err(|e| e.to_string())?;
-                let playback_exit = if let Some(playback) = playback {
-                    playback.speech.child.try_wait().map_err(|e| e.to_string())?.or(playback
-                        .helper
-                        .try_wait()
-                        .map_err(|e| e.to_string())?)
-                } else {
-                    None
-                };
-                mic_exit.or(playback_exit)
+                if let Some(status) = mic.child.try_wait().map_err(|e| e.to_string())? {
+                    if playback.is_some() {
+                        self.stop_remaining()?;
+                    }
+                    self.complete(
+                        status,
+                        if status.success() {
+                            "completed"
+                        } else {
+                            "failed"
+                        },
+                    );
+                } else if let Some(active) = playback.as_mut() {
+                    let speech_exit = active.speech.child.try_wait().map_err(|e| e.to_string())?;
+                    let helper_exit = active.helper.try_wait().map_err(|e| e.to_string())?;
+                    if speech_exit.is_some() || helper_exit.is_some() {
+                        if let Some(job) = self.job.as_mut() {
+                            if let Work::Recording { playback, .. } = &mut job.work {
+                                if let Some(active) = playback.as_mut() {
+                                    release_playback(active)?;
+                                }
+                                *playback = None;
+                            }
+                            job.playback_failed = true;
+                        }
+                    }
+                }
             }
-            None => None,
-        };
-        if let Some(status) = exited {
-            if matches!(self.job.as_ref().map(|job| &job.work), Some(Work::Recording { playback: Some(_), .. })) {
-                self.stop_remaining()?;
-            }
-            self.complete(
-                status,
-                if status.success() {
-                    "completed"
-                } else {
-                    "failed"
-                },
-            );
+            None => {}
         }
         Ok(())
     }
@@ -349,6 +365,7 @@ impl Server {
             id: id.clone(),
             output: output.clone(),
             started: Instant::now(),
+            playback_failed: false,
         });
         self.last_exit = None;
         self.last_operation = Value::Null;
@@ -363,6 +380,7 @@ impl Server {
         state["output"] = json!(output);
         if recording {
             state["playback"] = json!(self.job.as_ref().is_some_and(|job| matches!(&job.work, Work::Recording { playback: Some(_), .. })));
+            state["playbackFailed"] = json!(self.job.as_ref().is_some_and(|job| job.playback_failed));
         }
         Ok(state)
     }
@@ -632,6 +650,8 @@ impl Server {
         let state = json!({"operation":operation,"phase":phase,"lastExit":self.last_exit,"lastOperation":self.last_operation,
             "operationId":self.job.as_ref().map(|j| &j.id),"recording":self.recording,
             "models":self.model_status,"transcript":transcript,
+            "playback":self.job.as_ref().is_some_and(|job| matches!(&job.work, Work::Recording { playback: Some(_), .. })),
+            "playbackFailed":self.job.as_ref().is_some_and(|job| job.playback_failed),
             "modelDirectory":self.models,"dataDirectory":self.data,"log":recording_log(&self.data, self.recording.as_deref())?,
             "operationOutput":if operation == "preparing" || (operation == "idle" && self.last_operation["operation"] == "preparing") { match output { Some(p) => tail_limit(&p, 4096)?, None => String::new() } } else { String::new() },"nextAction":next_action});
         if state != self.snapshot {
@@ -698,7 +718,7 @@ fn release_playback(playback: &mut Playback) -> Result<(), String> {
     if let Some(pump) = playback.pump.take() {
         let _ = pump.join();
     }
-    wait_or_kill(&mut playback.speech.child, Duration::from_secs(2))?;
+    wait_or_kill(&mut playback.speech.child, Duration::from_secs(30))?;
     Ok(())
 }
 fn selected_microphone(value: Option<Value>) -> Result<Option<String>, String> {
@@ -931,25 +951,40 @@ fn read_journal(recordings: &Path, id: &str, limit: u64) -> Result<Journal, Stri
     if !metadata.is_file() {
         return Err("Recording must be a regular file".into());
     }
-    let mic_text = tail_limit(&mic, limit)?;
     let playback = playback_journal(recordings, id);
     let playback_meta = fs::symlink_metadata(&playback).ok().filter(|m| m.is_file());
     let Some(playback_meta) = playback_meta else {
+        let mic_text = tail_limit(&mic, limit)?;
         return Ok(Journal {
             jsonl: mic_text,
             bytes: metadata.len(),
             truncated: metadata.len() > limit,
         });
     };
-    let playback_text = tail_limit(&playback, limit)?;
+    let mic_text = tail_limit(&mic, u64::MAX)?;
+    let playback_text = tail_limit(&playback, u64::MAX)?;
+    let merged = merge_streams(&[
+        (Source::Mic, 0, &mic_text),
+        (Source::Playback, read_offset(recordings, id), &playback_text),
+    ]);
+    let (jsonl, truncated) = tail_jsonl(&merged, limit);
     Ok(Journal {
-        jsonl: merge_streams(&[
-            (Source::Mic, 0, &mic_text),
-            (Source::Playback, read_offset(recordings, id), &playback_text),
-        ]),
+        jsonl,
         bytes: metadata.len() + playback_meta.len(),
-        truncated: metadata.len() > limit || playback_meta.len() > limit,
+        truncated,
     })
+}
+fn tail_jsonl(text: &str, limit: u64) -> (String, bool) {
+    if text.len() as u64 <= limit {
+        return (text.to_string(), false);
+    }
+    let mut start = text.len() - limit as usize;
+    while start < text.len() && !text.is_char_boundary(start) {
+        start += 1;
+    }
+    let slice = &text[start..];
+    let slice = slice.split_once('\n').map(|(_, rest)| rest).unwrap_or("");
+    (slice.to_string(), true)
 }
 fn recording_log(data: &Path, recording: Option<&str>) -> Result<String, String> {
     let mic = tail_limit(&data.join("speech.log"), 4096)?;
@@ -1344,6 +1379,7 @@ mod tests {
                 id: "test".into(),
                 output: PathBuf::new(),
                 started: Instant::now() - Duration::from_secs(120),
+                playback_failed: false,
             }),
             last_exit: None,
             recording: None,
@@ -1383,6 +1419,7 @@ mod tests {
                 id: "test".into(),
                 output: PathBuf::new(),
                 started: Instant::now(),
+                playback_failed: false,
             }),
             last_exit: None,
             recording: None,
