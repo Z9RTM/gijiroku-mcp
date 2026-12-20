@@ -485,4 +485,8 @@ if(process.argv.includes('-')) {
  assert.ok(Date.now() - stoppedAt < 1500, 'stop should close helper stdin instead of waiting out a kill timeout');
  assert.equal(c.value(await c.call('stop_recording')).operation, 'idle');
  for (const pid of pids) assert.throws(() => process.kill(pid, 0), {code:'ESRCH'});
+ const micOnly = c.value(await c.call('start_recording', {playback:false}));
+ assert.equal(micOnly.playback, false);
+ assert.doesNotMatch(c.value(await c.call('recording_status')).log, /再生音/);
+ await c.call('stop_recording');
 });

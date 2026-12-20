@@ -286,6 +286,9 @@ impl Server {
             .open(&output)
             .map_err(|e| e.to_string())?;
         let stderr = File::create(self.data.join("speech.log")).map_err(|e| e.to_string())?;
+        if recording && !playback {
+            let _ = fs::remove_file(self.data.join("speech.playback.log"));
+        }
         let mut args = if recording {
             vec![
                 "asr",
@@ -629,7 +632,7 @@ impl Server {
         let state = json!({"operation":operation,"phase":phase,"lastExit":self.last_exit,"lastOperation":self.last_operation,
             "operationId":self.job.as_ref().map(|j| &j.id),"recording":self.recording,
             "models":self.model_status,"transcript":transcript,
-            "modelDirectory":self.models,"dataDirectory":self.data,"log":recording_log(&self.data)?,
+            "modelDirectory":self.models,"dataDirectory":self.data,"log":recording_log(&self.data, self.recording.as_deref())?,
             "operationOutput":if operation == "preparing" || (operation == "idle" && self.last_operation["operation"] == "preparing") { match output { Some(p) => tail_limit(&p, 4096)?, None => String::new() } } else { String::new() },"nextAction":next_action});
         if state != self.snapshot {
             self.revision += 1;
@@ -948,10 +951,18 @@ fn read_journal(recordings: &Path, id: &str, limit: u64) -> Result<Journal, Stri
         truncated: metadata.len() > limit || playback_meta.len() > limit,
     })
 }
-fn recording_log(data: &Path) -> Result<String, String> {
+fn recording_log(data: &Path, recording: Option<&str>) -> Result<String, String> {
     let mic = tail_limit(&data.join("speech.log"), 4096)?;
     let playback = data.join("speech.playback.log");
-    if fs::symlink_metadata(&playback).ok().filter(|m| m.is_file()).is_none() {
+    let playback_journal_exists = recording.is_some_and(|id| {
+        fs::symlink_metadata(playback_journal(&data.join("recordings"), id))
+            .ok()
+            .filter(|m| m.is_file())
+            .is_some()
+    });
+    if !playback_journal_exists
+        || fs::symlink_metadata(&playback).ok().filter(|m| m.is_file()).is_none()
+    {
         return Ok(mic);
     }
     let playback = tail_limit(&playback, 4096)?;
