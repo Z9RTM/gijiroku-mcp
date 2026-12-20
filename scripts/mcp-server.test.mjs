@@ -51,8 +51,16 @@ console.log(JSON.stringify({type:'conversation.item.input_audio_transcription.co
 
 test('MCP negotiation, tools, validation and recording lifecycle', {timeout:10000}, async t => {
   const c = await client(t);
-  assert.equal((await c.rpc('initialize',{protocolVersion:'2025-06-18'})).result.protocolVersion,'2025-06-18');
-  assert.equal((await c.rpc('tools/list')).result.tools.length,10);
+  const initialized = (await c.rpc('initialize',{protocolVersion:'2025-06-18'})).result;
+  assert.equal(initialized.protocolVersion,'2025-06-18');
+  const listed = (await c.rpc('tools/list')).result.tools;
+  assert.equal(listed.length,10);
+  const transcriptDescription = listed.find(tool => tool.name === 'read_transcript').description;
+  assert.match(transcriptDescription, /\[マイク\]/);
+  assert.match(transcriptDescription, /\[再生音\]/);
+  assert.match(transcriptDescription, /speaker labels/);
+  assert.match(initialized.instructions, /\[マイク\]/);
+  assert.match(initialized.instructions, /\[再生音\]/);
   assert.equal(c.value(await c.call('recording_status')).operation,'idle');
   assert.equal((await c.call('read_recording')).isError,true);
   assert.equal((await c.call('start_recording',{path:'arbitrary'})).isError,true);

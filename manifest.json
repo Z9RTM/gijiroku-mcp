@@ -63,7 +63,7 @@
     },
     {
       "name": "read_transcript",
-      "description": "Read a whole recording at once as plain text with timestamps and speaker labels"
+      "description": "Read a whole recording as plain text with timestamps, [マイク] or [再生音] labels, and speaker labels"
     },
     {
       "name": "list_microphones",
