@@ -11,10 +11,10 @@ const backends = {
  'windows-x64':['-DGGML_VULKAN=ON','-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded'],
 };
 const repository = 'https://github.com/Z9RTM/speech.cpp.git';
-const pinned = process.env.SPEECH_COMMIT;
-if (pinned !== undefined && !/^[a-f0-9]{7}$/i.test(pinned)) throw Error('SPEECH_COMMITにコミットハッシュの先頭7桁を指定してください');
-const commit = pinned?.toLowerCase() ?? execFileSync('git',['ls-remote',repository,'refs/heads/main'],{encoding:'utf8'}).split(/\s/)[0];
-if (!/^[a-f0-9]{40}$/.test(commit) && !pinned) throw Error('speech.cppのmainブランチを解決できません');
+// Z9RTM/speech.cpp main: upstream speech.cpp 0.20.0 plus FASTDIAR, speech mics and --mic.
+const pinned = process.env.SPEECH_COMMIT ?? 'a80f87b';
+if (!/^[a-f0-9]{7}$/i.test(pinned)) throw Error('SPEECH_COMMITにコミットハッシュの先頭7桁を指定してください');
+const commit = pinned.toLowerCase();
 const hash = data => createHash('sha256').update(data).digest('hex');
 // ビルド設定を変更した際も以前のバイナリを再利用しない。
 const recipe = hash(await readFile(new URL(import.meta.url)));

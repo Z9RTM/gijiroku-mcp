@@ -308,7 +308,7 @@ impl Server {
         let mut args = if recording {
             vec![
                 "asr",
-                "haas-ja-v1.0",
+                HAAS,
                 "--vad",
                 "silero-vad",
                 "--live",
@@ -316,7 +316,7 @@ impl Server {
                 "json",
             ]
         } else {
-            vec!["pull", "haas-ja-v1.0", "silero-vad"]
+            vec!["pull", HAAS, "silero-vad"]
         };
         if let Some(diarizer) = diarizer {
             if recording { args.extend(["--diarize", diarizer]); }
@@ -422,7 +422,7 @@ impl Server {
         };
         let mut args = vec![
             "asr",
-            "haas-ja-v1.0",
+            HAAS,
             "--vad",
             "silero-vad",
             "--format",
@@ -767,6 +767,7 @@ fn tail_limit(path: &std::path::Path, limit: u64) -> Result<String, String> {
         .map_err(|e| e.to_string())?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
+const HAAS: &str = "haas-ja-v1.5";
 const NEMOTRON: &str = "nemotron-3-diarization";
 const FASTDIAR: &str = "fastdiar-large";
 fn selected_diarizer(args: &serde_json::Map<String, Value>) -> Result<Option<&'static str>, String> {
@@ -794,7 +795,7 @@ fn model_progress(catalog: Value) -> Result<Value, String> {
     let mut models = Vec::new();
     let mut total = 0u64;
     let mut downloaded = 0u64;
-    for name in ["haas-ja-v1.0", "silero-vad"] {
+    for name in [HAAS, "silero-vad"] {
         let model = catalog
             .iter()
             .find(|m| m["name"] == name)

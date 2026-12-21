@@ -21,9 +21,10 @@ async function client(t, sharedDir) {
   const catalogPrefix = `import fs from 'node:fs';
 const statePath = ${JSON.stringify(modelState)};
 if(process.argv[2]==='mics') { console.log(JSON.stringify({microphones:[{name:'内蔵',default:true},{name:'\u200eUSB Mic',default:false}]})); process.exit(0); }
+if((process.argv[2]==='asr' || process.argv[2]==='pull') && process.argv[3] !== 'haas-ja-v1.5') process.exit(2);
 if(process.argv[2]==='models') {
  const state=JSON.parse(fs.readFileSync(statePath,'utf8'));
- console.log(JSON.stringify({models:['haas-ja-v1.0','silero-vad',...(state.diarization ? ['nemotron-3-diarization'] : []),...(state.fastdiar ? ['fastdiar-large'] : [])].map(name=>({name,type:'test',files:[{type:'test',size:100,fetched:state.ready,partial:state.bytes}]}))}));
+ console.log(JSON.stringify({models:['haas-ja-v1.5','silero-vad',...(state.diarization ? ['nemotron-3-diarization'] : []),...(state.fastdiar ? ['fastdiar-large'] : [])].map(name=>({name,type:'test',files:[{type:'test',size:100,fetched:state.ready,partial:state.bytes}]}))}));
  process.exit(0);
 }
 `;

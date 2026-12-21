@@ -9,7 +9,7 @@ gijiroku-mcpは3つの部品でできていて、部品ごとに対応するOS�
 | 部品 | 役割 | 対応OS |
 | --- | --- | --- |
 | Rustサーバー（`src/main.rs`） | stdioのMCPサーバー。speech.cppとデータの場所を起動引数で受け取ります | macOS、Linux、Windows |
-| speech.cpp（[Z9RTM/speech.cpp](https://github.com/Z9RTM/speech.cpp)） | 音声認識とマイク入力 | macOS（Metal）、Linux（Vulkan / CPU）、Windows（Vulkan） |
+| speech.cpp（[Z9RTM/speech.cpp](https://github.com/Z9RTM/speech.cpp) 0.20.0以降） | 音声認識（`haas-ja-v1.5`）とマイク入力 | macOS（Metal）、Linux（Vulkan / CPU）、Windows（Vulkan） |
 | パッケージ作成（`scripts/`） | speech.cppのビルドと、MCPB・プラグインZIPの作成 | macOS（Apple Silicon）、Windows（x64） |
 
 Rustサーバーは、`x86_64-apple-darwin`、`aarch64-apple-darwin`、`x86_64-unknown-linux-gnu`、`aarch64-unknown-linux-gnu`、`x86_64-pc-windows-msvc` 向けにコンパイルできます。
@@ -156,11 +156,13 @@ FASTDIARは1フレームに1話者しか付けないため、重なった発話�
 
 配布パッケージがない環境では、speech.cppとRustサーバーを別々にビルドして、MCPクライアントに登録します。Node.js 22以降、Rust 1.90、Git、CMake 3.20以降、C++17コンパイラが必要です。
 
-1. speech.cppのフォークを `main` ブランチで取得します。
+1. speech.cppのフォークを、`haas-ja-v1.5` を読めるコミット `a80f87b` で取得します。
 
    ```sh
-   git clone --recurse-submodules https://github.com/Z9RTM/speech.cpp.git
+   git clone https://github.com/Z9RTM/speech.cpp.git
    cd speech.cpp
+   git checkout a80f87b
+   git submodule update --init --recursive
    ```
 
 2. 環境に合うバックエンドでspeech.cppをビルドします。
@@ -238,6 +240,6 @@ pnpm run chatgpt:test
 
 `cargo build` を直接実行する前には `pnpm run mcp:app:build` で画面をビルドしてください。パックとテストのコマンドは自動でこれを行います。バンドルの `licenses/` には、本体の `gijiroku-mcp-LICENSE`、speech.cppとggml、画面のSDKなど（`MCP-App-THIRD_PARTY_NOTICES.txt`）、Rustの依存クレート（`Rust-THIRD_PARTY_NOTICES.txt`、`Cargo.lock` から生成）のライセンスが入ります。
 
-パックするときは、FASTDIAR対応のspeech.cppフォーク（[Z9RTM/speech.cpp](https://github.com/Z9RTM/speech.cpp)）をソースからビルドし、`binaries/` に置いて同梱します。既定では、パックするたびに `main` ブランチの最新コミットを確認します。特定のコミットに固定するときは、`SPEECH_COMMIT` にその先頭7桁を指定します。対象のコミットかビルドスクリプトが変わったときだけ再ビルドします。コンパイラやSDKを変えたときは `binaries/` を削除してください。
+パックするときは、FASTDIAR対応のspeech.cppフォーク（[Z9RTM/speech.cpp](https://github.com/Z9RTM/speech.cpp)）をソースからビルドし、`binaries/` に置いて同梱します。既定ではコミット `a80f87b`（speech.cpp 0.20.0 と FASTDIAR、`speech mics`、`--mic`）をビルドします。別のコミットにするときは、`SPEECH_COMMIT` にその先頭7桁を指定します。対象のコミットかビルドスクリプトが変わったときだけ再ビルドします。コンパイラやSDKを変えたときは `binaries/` を削除してください。
 
 配布パッケージのサーバーとspeech.cppには、macOSのDeveloper ID署名と公証も、Windowsのコード署名もしていません。MCPBにも署名はありません。
