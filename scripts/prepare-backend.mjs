@@ -11,8 +11,8 @@ const backends = {
  'windows-x64':['-DGGML_VULKAN=ON','-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded'],
 };
 const repository = 'https://github.com/Z9RTM/speech.cpp.git';
-// PR #4 head: upstream speech.cpp 0.20.0 plus FASTDIAR, speech mics and --mic.
-const pinned = process.env.SPEECH_COMMIT ?? 'c5068cf';
+// Z9RTM/speech.cpp main: upstream speech.cpp 0.20.0 plus FASTDIAR, speech mics and --mic.
+const pinned = process.env.SPEECH_COMMIT ?? 'a80f87b';
 if (!/^[a-f0-9]{7}$/i.test(pinned)) throw Error('SPEECH_COMMITにコミットハッシュの先頭7桁を指定してください');
 const commit = pinned.toLowerCase();
 const hash = data => createHash('sha256').update(data).digest('hex');

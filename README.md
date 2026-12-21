@@ -156,12 +156,12 @@ FASTDIARは1フレームに1話者しか付けないため、重なった発話�
 
 配布パッケージがない環境では、speech.cppとRustサーバーを別々にビルドして、MCPクライアントに登録します。Node.js 22以降、Rust 1.90、Git、CMake 3.20以降、C++17コンパイラが必要です。
 
-1. speech.cppのフォークを、`haas-ja-v1.5` を読めるコミット `c5068cf` で取得します。
+1. speech.cppのフォークを、`haas-ja-v1.5` を読めるコミット `a80f87b` で取得します。
 
    ```sh
    git clone https://github.com/Z9RTM/speech.cpp.git
    cd speech.cpp
-   git checkout c5068cf
+   git checkout a80f87b
    git submodule update --init --recursive
    ```
 
@@ -240,6 +240,6 @@ pnpm run chatgpt:test
 
 `cargo build` を直接実行する前には `pnpm run mcp:app:build` で画面をビルドしてください。パックとテストのコマンドは自動でこれを行います。バンドルの `licenses/` には、本体の `gijiroku-mcp-LICENSE`、speech.cppとggml、画面のSDKなど（`MCP-App-THIRD_PARTY_NOTICES.txt`）、Rustの依存クレート（`Rust-THIRD_PARTY_NOTICES.txt`、`Cargo.lock` から生成）のライセンスが入ります。
 
-パックするときは、FASTDIAR対応のspeech.cppフォーク（[Z9RTM/speech.cpp](https://github.com/Z9RTM/speech.cpp)）をソースからビルドし、`binaries/` に置いて同梱します。既定ではコミット `c5068cf`（speech.cpp 0.20.0 と FASTDIAR、`speech mics`、`--mic`）をビルドします。別のコミットにするときは、`SPEECH_COMMIT` にその先頭7桁を指定します。対象のコミットかビルドスクリプトが変わったときだけ再ビルドします。コンパイラやSDKを変えたときは `binaries/` を削除してください。
+パックするときは、FASTDIAR対応のspeech.cppフォーク（[Z9RTM/speech.cpp](https://github.com/Z9RTM/speech.cpp)）をソースからビルドし、`binaries/` に置いて同梱します。既定ではコミット `a80f87b`（speech.cpp 0.20.0 と FASTDIAR、`speech mics`、`--mic`）をビルドします。別のコミットにするときは、`SPEECH_COMMIT` にその先頭7桁を指定します。対象のコミットかビルドスクリプトが変わったときだけ再ビルドします。コンパイラやSDKを変えたときは `binaries/` を削除してください。
 
 配布パッケージのサーバーとspeech.cppには、macOSのDeveloper ID署名と公証も、Windowsのコード署名もしていません。MCPBにも署名はありません。

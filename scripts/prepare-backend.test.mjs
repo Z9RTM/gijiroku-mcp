@@ -57,7 +57,7 @@ for (const [platform, file, backend] of [
    let result = run();
    assert.equal(result.status, 0, result.stderr);
    assert.doesNotMatch(result.stdout, /ls-remote/);
-   assert.match(result.stdout, /c5068cf\^\{commit\}/);
+   assert.match(result.stdout, /a80f87b\^\{commit\}/);
    assert.match(result.stdout, /"submodule","update","--init","--recursive"/);
    assert.match(result.stdout, /"--target","speech-cli"/);
    assert.match(result.stdout, backend);
