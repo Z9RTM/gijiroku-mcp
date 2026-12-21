@@ -20,7 +20,16 @@ Rustサーバーは、`x86_64-apple-darwin`、`aarch64-apple-darwin`、`x86_64-u
 | Windows（x64） | MCPB、ChatGPTプラグインZIP | パッケージをインストールします。GPUドライバーのVulkanが必要です。実機での動作はまだ確認していません |
 | macOS（Intel）、Linux | なし | [ソースからビルドして使う](#ソースからビルドして使う)。実機での動作はまだ確認していません |
 
-配布パッケージは、GitHub Actionsの `release` ワークフローを手動実行するとOSごとに作られ、実行結果のArtifactsに `gijiroku-mcp-darwin-arm64` と `gijiroku-mcp-windows-x64` として置きます。プルリクエストと `master` では `build` ワークフローがmacOSとWindowsのビルドだけを確認します。
+配布パッケージは、GitHubの[Releases](https://github.com/Z9RTM/gijiroku-mcp/releases)から取得します。`release` ワークフローを `master` で手動実行すると、`package.json` のバージョンからタグ `v<version>` を作り、GitHub Releaseに次のファイルを添付します。同じタグまたはReleaseが既にあるときは失敗し、上書きしません。
+
+| ファイル | 内容 |
+| --- | --- |
+| `gijiroku-mcp-darwin-arm64.mcpb` | macOS（Apple Silicon）向けClaude Desktop MCPB |
+| `gijiroku-mcp-darwin-arm64.zip` | macOS（Apple Silicon）向けChatGPTプラグインZIP |
+| `gijiroku-mcp-windows-x64.mcpb` | Windows（x64）向けClaude Desktop MCPB |
+| `gijiroku-mcp-windows-x64.zip` | Windows（x64）向けChatGPTプラグインZIP |
+
+プルリクエストと `master` では `build` ワークフローがmacOSとWindowsのビルドだけを確認します。
 
 ホストアプリ（Claude Desktop、ChatGPTデスクトップ）がどのOSで動くかは、それぞれのアプリに従います。
 
@@ -237,7 +246,7 @@ pnpm run chatgpt:test
 | `chatgpt-plugin/` | ChatGPTプラグインの設定と起動スクリプト |
 | `scripts/` | ビルド、パッケージ作成、テスト。OSごとの違いは `scripts/mcp-package.mjs` の `targets` にまとめています |
 | `.github/workflows/build.yml` | プルリクエストと `master` でmacOSとWindowsのビルドを確認するワークフロー |
-| `.github/workflows/release.yml` | 手動実行でmacOSとWindowsのパッケージを作るワークフロー |
+| `.github/workflows/release.yml` | `master` で手動実行し、GitHub ReleaseにmacOSとWindowsのパッケージを添付するワークフロー |
 
 `cargo build` を直接実行する前には `pnpm run mcp:app:build` で画面をビルドしてください。パックとテストのコマンドは自動でこれを行います。バンドルの `licenses/` には、本体の `gijiroku-mcp-LICENSE`、speech.cppとggml、画面のSDKなど（`MCP-App-THIRD_PARTY_NOTICES.txt`）、Rustの依存クレート（`Rust-THIRD_PARTY_NOTICES.txt`、`Cargo.lock` から生成）のライセンスが入ります。
 
