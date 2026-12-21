@@ -81,12 +81,18 @@ jobs:
       - run: pnpm run mcp:pack
       - run: pnpm run chatgpt:pack
       - run: pnpm run chatgpt:test
+      # upload-artifact keeps parent folders when paths span dist-mcp and dist-chatgpt.
+      # Stage both packages in one directory so the publish job sees flat file names.
+      - name: Stage release assets
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          cp "dist-mcp/gijiroku-mcp-${{ matrix.target }}.mcpb" release-assets/
+          cp "dist-chatgpt/gijiroku-mcp-${{ matrix.target }}.zip" release-assets/
       - uses: actions/upload-artifact@v4
         with:
           name: gijiroku-mcp-${{ matrix.target }}
-          path: |
-            dist-mcp/gijiroku-mcp-${{ matrix.target }}.mcpb
-            dist-chatgpt/gijiroku-mcp-${{ matrix.target }}.zip
+          path: release-assets/
           if-no-files-found: error
 
   publish:
@@ -100,6 +106,8 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: List downloaded packages
+        run: find dist -type f | sort
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
