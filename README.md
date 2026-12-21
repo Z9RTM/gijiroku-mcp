@@ -20,7 +20,7 @@ Rustサーバーは、`x86_64-apple-darwin`、`aarch64-apple-darwin`、`x86_64-u
 | Windows（x64） | MCPB、ChatGPTプラグインZIP | パッケージをインストールします。GPUドライバーのVulkanが必要です。実機での動作はまだ確認していません |
 | macOS（Intel）、Linux | なし | [ソースからビルドして使う](#ソースからビルドして使う)。実機での動作はまだ確認していません |
 
-配布パッケージは、GitHub Actionsの `package` ワークフローがOSごとに作り、実行結果のArtifactsに `gijiroku-mcp-darwin-arm64` と `gijiroku-mcp-windows-x64` として置きます。
+配布パッケージは、GitHub Actionsの `release` ワークフローを手動実行するとOSごとに作られ、実行結果のArtifactsに `gijiroku-mcp-darwin-arm64` と `gijiroku-mcp-windows-x64` として置きます。プルリクエストと `master` では `build` ワークフローがmacOSとWindowsのビルドだけを確認します。
 
 ホストアプリ（Claude Desktop、ChatGPTデスクトップ）がどのOSで動くかは、それぞれのアプリに従います。
 
@@ -236,7 +236,8 @@ pnpm run chatgpt:test
 | `manifest.json` | MCPBのマニフェスト（[仕様](https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md)） |
 | `chatgpt-plugin/` | ChatGPTプラグインの設定と起動スクリプト |
 | `scripts/` | ビルド、パッケージ作成、テスト。OSごとの違いは `scripts/mcp-package.mjs` の `targets` にまとめています |
-| `.github/workflows/package.yml` | macOSとWindowsでテストし、パッケージを作るワークフロー |
+| `.github/workflows/build.yml` | プルリクエストと `master` でmacOSとWindowsのビルドを確認するワークフロー |
+| `.github/workflows/release.yml` | 手動実行でmacOSとWindowsのパッケージを作るワークフロー |
 
 `cargo build` を直接実行する前には `pnpm run mcp:app:build` で画面をビルドしてください。パックとテストのコマンドは自動でこれを行います。バンドルの `licenses/` には、本体の `gijiroku-mcp-LICENSE`、speech.cppとggml、画面のSDKなど（`MCP-App-THIRD_PARTY_NOTICES.txt`）、Rustの依存クレート（`Rust-THIRD_PARTY_NOTICES.txt`、`Cargo.lock` から生成）のライセンスが入ります。
 
