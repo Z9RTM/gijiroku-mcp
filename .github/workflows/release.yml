@@ -1,0 +1,133 @@
+name: release
+
+# Manual only: this repository has no tag convention. The run tags
+# v<package.json version>, creates a GitHub Release, and attaches the packages.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Each OS builds its own packages natively: the Claude Desktop MCPB and the ChatGPT plugin ZIP share one server,
+# one speech.cpp build and one embedded UI per OS.
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/${{ github.event.repository.default_branch }}" ]; then
+            echo "Release must run on the default branch ${{ github.event.repository.default_branch }}, not ${GITHUB_REF}."
+            exit 1
+          fi
+          version=$(node -p "require('./package.json').version")
+          manifest=$(node -p "require('./manifest.json').version")
+          cargo=$(node -p "require('fs').readFileSync('Cargo.toml','utf8').match(/^version = \"([^\"]+)\"/m)[1]")
+          if [ "$version" != "$manifest" ] || [ "$version" != "$cargo" ]; then
+            echo "Version mismatch: package.json=${version} manifest.json=${manifest} Cargo.toml=${cargo}"
+            exit 1
+          fi
+          tag="v${version}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null; then
+            echo "Tag ${tag} already exists; refusing to overwrite it."
+            exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "GitHub Release ${tag} already exists; refusing to overwrite it."
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: darwin-arm64
+          - os: windows-2025
+            target: windows-x64
+    runs-on: ${{ matrix.os }}
+    env:
+      # Same SDK version and install as speech.cpp's own Windows build.
+      VULKAN_VERSION: 1.4.357.0
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install the Vulkan SDK
+        if: runner.os == 'Windows'
+        run: |
+          curl.exe -o $env:RUNNER_TEMP/VulkanSDK-Installer.exe -L "https://sdk.lunarg.com/sdk/download/${env:VULKAN_VERSION}/windows/vulkansdk-windows-X64-${env:VULKAN_VERSION}.exe"
+          & "$env:RUNNER_TEMP\VulkanSDK-Installer.exe" --accept-licenses --default-answer --confirm-command install
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\${env:VULKAN_VERSION}"
+          Add-Content $env:GITHUB_PATH "C:\VulkanSDK\${env:VULKAN_VERSION}\bin"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      # The Rust unit tests and the fake engine in mcp-server.test.mjs rely on Unix processes.
+      - if: runner.os == 'macOS'
+        run: pnpm run mcp:test
+      - run: pnpm run mcp:pack
+      - run: pnpm run chatgpt:pack
+      - run: pnpm run chatgpt:test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gijiroku-mcp-${{ matrix.target }}
+          path: |
+            dist-mcp/gijiroku-mcp-${{ matrix.target }}.mcpb
+            dist-chatgpt/gijiroku-mcp-${{ matrix.target }}.zip
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null; then
+            echo "Tag ${TAG} already exists; refusing to overwrite it."
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub Release ${TAG} already exists; refusing to overwrite it."
+            exit 1
+          fi
+          assets=(
+            dist/gijiroku-mcp-darwin-arm64.mcpb
+            dist/gijiroku-mcp-darwin-arm64.zip
+            dist/gijiroku-mcp-windows-x64.mcpb
+            dist/gijiroku-mcp-windows-x64.zip
+          )
+          for asset in "${assets[@]}"; do
+            if [ ! -f "$asset" ]; then
+              echo "Missing release asset ${asset}."
+              exit 1
+            fi
+          done
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "gijiroku-mcp ${VERSION}" \
+            --generate-notes \
+            "${assets[@]}"
